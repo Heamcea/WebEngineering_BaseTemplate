@@ -1,7 +1,13 @@
 import { eq, and, asc, gt, sql } from 'drizzle-orm';
 
 import { db } from '../db/db.js';
-import { comments, commentEvents, bears, jobs } from '../db/schema.js';
+import {
+  comments,
+  commentEvents,
+  bears,
+  jobs,
+  idempotencyKeys,
+} from '../db/schema.js';
 
 import {
   Comment,
@@ -15,7 +21,13 @@ import {
 } from '../schemas/comment-event.js';
 
 import { publishCommentEvent } from '../events/comment-event-bus.js';
-import type { CommentRepository } from './comment-repository.js';
+
+import type {
+  CommentRepository,
+  CommentIdempotency,
+} from './comment-repository.js';
+
+import { NotFoundError, UnprocessableEntityError } from '../errors.js';
 
 export class DrizzleCommentRepository implements CommentRepository {
   async listByBear(bearId: string): Promise<CommentData[]> {
@@ -60,9 +72,61 @@ export class DrizzleCommentRepository implements CommentRepository {
   async create(
     bearId: string,
     input: NewCommentData,
-    authorId: string
+    authorId: string,
+    idempotency?: CommentIdempotency
   ): Promise<CommentData> {
-    const event = await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
+      // Idempotency-Key reservieren
+      if (idempotency !== undefined) {
+        const [reserved] = await tx
+          .insert(idempotencyKeys)
+          .values({
+            userId: authorId,
+            key: idempotency.key,
+            fingerprint: idempotency.fingerprint,
+          })
+          .onConflictDoNothing({
+            target: [idempotencyKeys.userId, idempotencyKeys.key],
+          })
+          .returning({
+            key: idempotencyKeys.key,
+          });
+
+        // Key existiert bereits
+        if (reserved === undefined) {
+          const [existing] = await tx
+            .select()
+            .from(idempotencyKeys)
+            .where(
+              and(
+                eq(idempotencyKeys.userId, authorId),
+                eq(idempotencyKeys.key, idempotency.key)
+              )
+            )
+            .limit(1);
+
+          if (existing === undefined) {
+            throw new Error('Idempotency key not found');
+          }
+
+          if (existing.fingerprint !== idempotency.fingerprint) {
+            throw new UnprocessableEntityError(
+              'Idempotency key was already used with a different request'
+            );
+          }
+
+          if (existing.responseStatus !== 201) {
+            throw new Error('Stored response is invalid');
+          }
+
+          return {
+            comment: Comment.parse(existing.responseBody),
+            event: undefined,
+          };
+        }
+      }
+
+      // Event-Zähler erhöhen
       const [bear] = await tx
         .update(bears)
         .set({
@@ -73,6 +137,11 @@ export class DrizzleCommentRepository implements CommentRepository {
           seq: bears.eventSeq,
         });
 
+      if (bear === undefined) {
+        throw new NotFoundError('Bear not found');
+      }
+
+      // Kommentar erstellen
       const [row] = await tx
         .insert(comments)
         .values({
@@ -93,6 +162,7 @@ export class DrizzleCommentRepository implements CommentRepository {
         createdAt: row.createdAt.toISOString(),
       });
 
+      // SSE-Event speichern
       await tx.insert(commentEvents).values({
         bearId,
         seq: bear.seq,
@@ -100,6 +170,7 @@ export class DrizzleCommentRepository implements CommentRepository {
         payload: comment,
       });
 
+      // Moderation-Job erstellen
       await tx.insert(jobs).values({
         type: 'moderate-comment',
         payload: {
@@ -107,17 +178,39 @@ export class DrizzleCommentRepository implements CommentRepository {
         },
       });
 
+      // Erfolgreiche Response speichern
+      if (idempotency !== undefined) {
+        await tx
+          .update(idempotencyKeys)
+          .set({
+            responseStatus: 201,
+            responseBody: comment,
+          })
+          .where(
+            and(
+              eq(idempotencyKeys.userId, authorId),
+              eq(idempotencyKeys.key, idempotency.key)
+            )
+          );
+      }
+
       return {
-        bearId,
-        seq: bear.seq,
-        type: 'comment.created' as const,
-        data: comment,
+        comment,
+        event: {
+          bearId,
+          seq: bear.seq,
+          type: 'comment.created' as const,
+          data: comment,
+        },
       };
     });
 
-    publishCommentEvent(event);
+    // Nur bei einem tatsächlich neuen Kommentar
+    if (result.event !== undefined) {
+      publishCommentEvent(result.event);
+    }
 
-    return event.data;
+    return result.comment;
   }
 
   async delete(commentId: string): Promise<boolean> {

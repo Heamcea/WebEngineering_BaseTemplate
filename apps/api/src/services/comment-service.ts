@@ -2,6 +2,7 @@ import { type CommentData, type NewCommentData } from '../schemas/comment.js';
 import { ForbiddenError } from '../errors.js';
 import type { UserData } from '../repositories/user-repository.js';
 import type { CommentRepository } from '../repositories/comment-repository.js';
+import { createHash } from 'node:crypto';
 
 export async function getCommentsForBear(
   repository: CommentRepository,
@@ -14,9 +15,20 @@ export async function createComment(
   repository: CommentRepository,
   bearId: string,
   input: NewCommentData,
-  authorId: string
+  authorId: string,
+  idempotencyKey?: string
 ): Promise<CommentData> {
-  return await repository.create(bearId, input, authorId);
+  const idempotency =
+    idempotencyKey === undefined
+      ? undefined
+      : {
+          key: idempotencyKey,
+          fingerprint: createHash('sha256')
+            .update(JSON.stringify([bearId, input.author, input.text]))
+            .digest('hex'),
+        };
+
+  return await repository.create(bearId, input, authorId, idempotency);
 }
 
 function canDeleteComment(user: UserData, comment: CommentData): boolean {

@@ -52,3 +52,9 @@ export class ForbiddenError extends AppError {
   readonly type = 'about:blank';
   readonly title = 'Forbidden';
 }
+
+export class UnprocessableEntityError extends AppError {
+  readonly status = 422;
+  readonly type = `${PROBLEM_BASE}/idempotency-key-reused`;
+  readonly title = 'Unprocessable Entity';
+}

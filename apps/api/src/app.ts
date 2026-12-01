@@ -40,7 +40,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void app.register(cors, {
     origin: corsOrigins,
     methods: ['GET', 'POST', 'DELETE'],
-    allowedHeaders: ['content-type', 'x-request-id'],
+    allowedHeaders: ['content-type', 'x-request-id', 'idempotency-key'],
     exposedHeaders: ['location', 'x-request-id'],
     credentials: false,
     maxAge: 600,

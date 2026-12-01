@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { CommentEventData } from '../../schemas/comment-event.js';
 import { publishCommentEvent } from '../../events/comment-event-bus.js';
+import type {
+  CommentRepository,
+  CommentIdempotency,
+} from '../comment-repository.js';
+
+import { UnprocessableEntityError } from '../../errors.js';
 
 import {
   Comment,
@@ -8,10 +14,16 @@ import {
   type NewCommentData,
 } from '../../schemas/comment.js';
 
-import type { CommentRepository } from '.././comment-repository.js';
-
 export class MemoryCommentRepository implements CommentRepository {
   private readonly comments = new Map<string, CommentData>();
+  private readonly idempotencyKeys = new Map<
+    string,
+    {
+      fingerprint: string;
+      response: CommentData;
+    }
+  >();
+
   private readonly events: CommentEventData[] = [];
   private readonly sequences = new Map<string, number>();
   async listByBear(bearId: string): Promise<CommentData[]> {
@@ -23,8 +35,28 @@ export class MemoryCommentRepository implements CommentRepository {
   async create(
     bearId: string,
     input: NewCommentData,
-    authorId: string
+    authorId: string,
+    idempotency?: CommentIdempotency
   ): Promise<CommentData> {
+    const storageKey =
+      idempotency === undefined
+        ? undefined
+        : JSON.stringify([authorId, idempotency.key]);
+
+    if (storageKey !== undefined && idempotency !== undefined) {
+      const existing = this.idempotencyKeys.get(storageKey);
+
+      if (existing !== undefined) {
+        if (existing.fingerprint !== idempotency.fingerprint) {
+          throw new UnprocessableEntityError(
+            'Idempotency key was already used with a different request'
+          );
+        }
+
+        return existing.response;
+      }
+    }
+
     const comment = Comment.parse({
       id: randomUUID(),
       bearId,
@@ -35,6 +67,13 @@ export class MemoryCommentRepository implements CommentRepository {
     });
 
     this.comments.set(comment.id, comment);
+
+    if (storageKey !== undefined && idempotency !== undefined) {
+      this.idempotencyKeys.set(storageKey, {
+        fingerprint: idempotency.fingerprint,
+        response: comment,
+      });
+    }
 
     const event: CommentEventData = {
       bearId,

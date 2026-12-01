@@ -51,12 +51,18 @@ export const commentRoutes: FastifyPluginAsyncZod = async (app) => {
           id: BearId,
         }),
         body: NewComment,
+        headers: z
+          .object({
+            'idempotency-key': z.string().min(1).max(128).optional(),
+          })
+          .passthrough(),
         response: {
           201: Comment,
           400: Problem,
           401: Problem,
           404: Problem,
           415: Problem,
+          422: Problem,
           502: Problem,
           504: Problem,
           500: Problem,
@@ -79,7 +85,8 @@ export const commentRoutes: FastifyPluginAsyncZod = async (app) => {
         app.repos.comments,
         request.params.id,
         request.body,
-        user.id
+        user.id,
+        request.headers['idempotency-key']
       );
 
       return await reply

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 
 import { HighlightText } from '../search/HighlightText';
 
@@ -173,13 +173,45 @@ export function Comments({
   }
 
   async function submitComment(): Promise<void> {
+    const pendingSubmission = useRef<{
+      fingerprint: string;
+      key: string;
+    } | null>(null);
+
+    const submitting = useRef(false);
     const trimmedName = name.trim();
     const trimmedComment = comment.trim();
 
-    if (trimmedName === '' || trimmedComment === '') {
+    if (
+      trimmedName === '' ||
+      trimmedComment === '' ||
+      user === null ||
+      submitting.current
+    ) {
       return;
     }
 
+    const body = JSON.stringify({
+      author: trimmedName,
+      text: trimmedComment,
+    });
+
+    const fingerprint = JSON.stringify([user.id, bearId, body]);
+
+    // Gleicher Request bekommt bei einem Retry denselben Key
+    if (
+      pendingSubmission.current === null ||
+      pendingSubmission.current.fingerprint !== fingerprint
+    ) {
+      pendingSubmission.current = {
+        fingerprint,
+        key: crypto.randomUUID(),
+      };
+    }
+
+    const key = pendingSubmission.current.key;
+
+    submitting.current = true;
     setError(null);
 
     try {
@@ -187,22 +219,26 @@ export function Comments({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Idempotency-Key': key,
         },
-        body: JSON.stringify({
-          author: trimmedName,
-          text: trimmedComment,
-        }),
+        body,
       });
 
       if (!response.ok) {
         throw new Error(await getProblemDetail(response));
       }
+
+      // Erst nach erfolgreichem Request den Key entfernen
+      pendingSubmission.current = null;
+
       setName('');
       setComment('');
     } catch (error: unknown) {
       setError(
         error instanceof Error ? error.message : 'Could not create comment.'
       );
+    } finally {
+      submitting.current = false;
     }
   }
 

@@ -678,4 +678,30 @@ calls result in exactly one upstream load.
   after three attempts.
 - Docker Compose worker successfully processes jobs.
 
+### Task 5 – Idempotency End to End
+
+- Support for the Idempotency-Key header on comment creation.
+- Idempotency keys and responses are stored per user in PostgreSQL.
+- SHA-256 request fingerprint includes the bear ID and comment body.
+- Repeated requests with the same key and payload return
+  the original HTTP 201 response.
+- Reusing a key with a different payload returns HTTP 422.
+- Transactional key reservation prevents race conditions.
+- React reuses the same key when retrying a failed submission.
+- The moderation handler is idempotent.
+
+#### Testing
+
+Run the concurrency test:
+
+node scripts/test-idempotency.mjs
+
+- 20 concurrent requests with the same key return identical
+  responses.
+- Exactly one comment, one SSE event and one moderation job
+  are created.
+- Reusing the same key with a different body returns HTTP 422.
+- Re-executing a completed moderation job leaves the comment
+  and its moderation status unchanged.
+
 <p>© 2026 Leon Freudenthaler (Hochschule Campus Wien). All rights reversed.</p>
