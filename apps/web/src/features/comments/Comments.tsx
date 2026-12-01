@@ -38,6 +38,12 @@ export function Comments({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const pendingSubmission = useRef<{
+    fingerprint: string;
+    key: string;
+  } | null>(null);
+
+  const submitting = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
 
@@ -173,12 +179,6 @@ export function Comments({
   }
 
   async function submitComment(): Promise<void> {
-    const pendingSubmission = useRef<{
-      fingerprint: string;
-      key: string;
-    } | null>(null);
-
-    const submitting = useRef(false);
     const trimmedName = name.trim();
     const trimmedComment = comment.trim();
 
