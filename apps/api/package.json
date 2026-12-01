@@ -15,7 +15,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --env-file=../../.env src/db/seed.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "worker": "tsx --env-file=../../.env src/worker.ts",
+    "worker:prod": "node dist/worker.js"
   },
   "keywords": [],
   "author": "",

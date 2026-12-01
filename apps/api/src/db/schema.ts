@@ -7,7 +7,10 @@ import {
   integer,
   jsonb,
   primaryKey,
+  bigint,
 } from 'drizzle-orm/pg-core';
+
+import { sql } from 'drizzle-orm';
 
 export const bears = pgTable('bears', {
   id: text('id').primaryKey(),
@@ -34,6 +37,7 @@ export const comments = pgTable(
       }),
     author: text('author').notNull(),
     text: text('text').notNull(),
+    moderationStatus: text('moderation_status').notNull().default('unreviewed'),
     createdAt: timestamp('created_at', {
       withTimezone: true,
     })
@@ -94,5 +98,38 @@ export const commentEvents = pgTable(
     primaryKey({
       columns: [table.bearId, table.seq],
     }),
+  ]
+);
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: bigint('id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
+
+    type: text('type').notNull(),
+
+    payload: jsonb('payload').notNull(),
+
+    status: text('status').notNull().default('queued'),
+
+    attempts: integer('attempts').notNull().default(0),
+
+    runAt: timestamp('run_at', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+
+    lockedAt: timestamp('locked_at', {
+      withTimezone: true,
+    }),
+
+    lastError: text('last_error'),
+  },
+  (table) => [
+    index('jobs_ready')
+      .on(table.runAt)
+      .where(sql`${table.status} = 'queued'`),
   ]
 );

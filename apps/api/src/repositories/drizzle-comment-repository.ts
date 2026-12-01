@@ -1,7 +1,7 @@
 import { eq, and, asc, gt, sql } from 'drizzle-orm';
 
 import { db } from '../db/db.js';
-import { comments, commentEvents, bears } from '../db/schema.js';
+import { comments, commentEvents, bears, jobs } from '../db/schema.js';
 
 import {
   Comment,
@@ -80,6 +80,7 @@ export class DrizzleCommentRepository implements CommentRepository {
           author: input.author,
           authorId,
           text: input.text,
+          moderationStatus: 'pending',
         })
         .returning();
 
@@ -97,6 +98,13 @@ export class DrizzleCommentRepository implements CommentRepository {
         seq: bear.seq,
         type: 'comment.created',
         payload: comment,
+      });
+
+      await tx.insert(jobs).values({
+        type: 'moderate-comment',
+        payload: {
+          commentId: comment.id,
+        },
       });
 
       return {

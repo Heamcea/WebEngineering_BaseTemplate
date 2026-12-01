@@ -646,4 +646,36 @@ calls result in exactly one upstream load.
 - React EventSource updates comments without reloading.
 - Reconnection after an API restart.
 
+### Task 4 – Background Jobs
+
+- Implemented a PostgreSQL-backed job queue using Drizzle ORM.
+- Comments, SSE events and moderation jobs are stored
+  within the same database transaction.
+- Separate worker process with npm run worker.
+- Job claiming using SELECT FOR UPDATE SKIP LOCKED.
+- Exponential backoff with retry delays of 20 and 40 seconds.
+- Failed jobs are marked as dead after three attempts.
+- Visibility timeout recovers jobs after a worker crash.
+- Rule-based comment moderation (approved or flagged).
+- Idempotent moderation handler.
+- Worker available as a Docker Compose service.
+
+#### Worker Configuration
+
+| Variable                          | Default |
+| --------------------------------- | ------- |
+| WORKER_VISIBILITY_TIMEOUT_SECONDS | 300     |
+| WORKER_DELAY_MS                   | 0       |
+
+#### Manual Tests
+
+- Creating a comment automatically enqueues a moderation job.
+- Normal comments are marked as approved.
+- Comments containing spam are marked as flagged.
+- Killing the worker mid-job and restarting it
+  successfully recovers the job.
+- A job with an invalid payload reaches dead status
+  after three attempts.
+- Docker Compose worker successfully processes jobs.
+
 <p>© 2026 Leon Freudenthaler (Hochschule Campus Wien). All rights reversed.</p>
