@@ -588,4 +588,13 @@ However, session validation requires database access and server-side state.
 | Other user | 403           |
 | Moderator  | 204           |
 
+### Task 1 – HTTP Caching with ETags
+
+- Added a central HTTP caching hook.
+- Bear endpoints use public caching with a freshness lifetime of 60 seconds.
+- ETags are generated from the serialized response using SHA-256.
+- Matching If-None-Match headers result in 304 Not Modified.
+- Comments use private, no-cache with ETag validation.
+- Authentication responses and write operations use private, no-store.
+
 <p>© 2026 Leon Freudenthaler (Hochschule Campus Wien). All rights reversed.</p>

@@ -23,6 +23,7 @@ export const commentRoutes: FastifyPluginAsyncZod = async (app) => {
         }),
         response: {
           200: z.array(Comment),
+          304: z.undefined(),
           400: Problem,
           404: Problem,
           502: Problem,

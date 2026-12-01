@@ -16,6 +16,7 @@ import { repositoriesPlugin } from './plugins/repositories.js';
 import type { Repositories } from './plugins/repositories.js';
 import { authRoutes } from './routes/auth.js';
 import cookie from '@fastify/cookie';
+import { registerHttpCaching } from './plugins/http-cache.js';
 
 interface BuildAppOptions {
   repos?: Repositories;
@@ -59,6 +60,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.addHook('onSend', async (request, reply) => {
     void reply.header('x-request-id', request.id);
   });
+  registerHttpCaching(app);
   void app.register(repositoriesPlugin, {
     repos: options.repos,
   });

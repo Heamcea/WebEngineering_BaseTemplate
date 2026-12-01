@@ -12,6 +12,7 @@ export const bearRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         response: {
           200: z.array(BearSchema),
+          304: z.undefined(),
           502: Problem,
           504: Problem,
           500: Problem,
@@ -32,6 +33,7 @@ export const bearRoutes: FastifyPluginAsyncZod = async (app) => {
         }),
         response: {
           200: BearSchema,
+          304: z.undefined(),
           400: Problem,
           404: Problem,
           502: Problem,
