@@ -77,6 +77,7 @@ async function seed(): Promise<void> {
   }
 
   console.log('Seed completed');
+  await pool.query('NOTIFY bears_changed');
 }
 
 try {

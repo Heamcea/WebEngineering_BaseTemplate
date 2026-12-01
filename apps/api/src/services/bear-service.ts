@@ -1,7 +1,7 @@
 import { BearSchema, type Bear } from '../schemas/bear.js';
 import { fetchBearWikitext, fetchImageUrl } from '../upstream/wikipedia.js';
 import { UpstreamError } from '../errors.js';
-
+import { getBearListCache, wikipediaCache } from '../cache/bears-cache.js';
 import type { BearRepository } from '../repositories/bear-repository.js';
 
 interface ParsedBear extends Bear {
@@ -9,6 +9,13 @@ interface ParsedBear extends Bear {
 }
 
 export async function fetchBearsFromWikipedia(): Promise<Bear[]> {
+  return await wikipediaCache.getOrLoad(
+    'wikipedia:bears',
+    loadBearsFromWikipedia
+  );
+}
+
+async function loadBearsFromWikipedia(): Promise<Bear[]> {
   const wikitext = await fetchBearWikitext();
 
   const rows = wikitext.split('{{Species table/row').slice(1);
@@ -47,7 +54,10 @@ export async function fetchBearsFromWikipedia(): Promise<Bear[]> {
 }
 
 export async function getBears(repository: BearRepository): Promise<Bear[]> {
-  return await repository.list();
+  return await getBearListCache(repository).getOrLoad(
+    'bears:list',
+    async () => await repository.list()
+  );
 }
 
 export async function getBearById(

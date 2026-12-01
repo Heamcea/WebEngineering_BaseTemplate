@@ -597,4 +597,40 @@ However, session validation requires database access and server-side state.
 - Comments use private, no-cache with ETag validation.
 - Authentication responses and write operations use private, no-store.
 
+### Task 2 – Server-side Cache
+
+- Implemented an in-process LRU cache with a TTL of 60 seconds
+  and a maximum of 500 entries.
+- Cache-aside for Wikipedia requests and the bear list query.
+- Request coalescing prevents duplicate concurrent loads.
+- PostgreSQL LISTEN/NOTIFY invalidates caches after seeding.
+- Cache hits, misses and loads are available at /metrics.
+
+#### Performance Benchmark
+
+Command:
+npx autocannon -c 50 -d 20 http://127.0.0.1:3000/api/bears
+
+| Metric       | Before   | After   |
+| ------------ | -------- | ------- |
+| Requests/sec | 2859.6   | 9132.3  |
+| p50 latency  | 16 ms    | 5 ms    |
+| p99 latency  | 33 ms    | 12 ms   |
+| Avg latency  | 16.98 ms | 4.94 ms |
+
+Throughput increased by 219.3%.
+The p99 latency decreased by 63.6%.
+
+#### Request Coalescing
+
+50 concurrent cold HTTP requests:
+
+- Successful responses: 50
+- Cache hits: 0
+- Cache misses: 50
+- Database loads: 1
+
+The Wikipedia coalescing test also verifies that 50 concurrent
+calls result in exactly one upstream load.
+
 <p>© 2026 Leon Freudenthaler (Hochschule Campus Wien). All rights reversed.</p>
