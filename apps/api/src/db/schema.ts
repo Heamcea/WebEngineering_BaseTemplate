@@ -1,4 +1,13 @@
-import { pgTable, text, timestamp, uuid, index } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  index,
+  integer,
+  jsonb,
+  primaryKey,
+} from 'drizzle-orm/pg-core';
 
 export const bears = pgTable('bears', {
   id: text('id').primaryKey(),
@@ -6,6 +15,7 @@ export const bears = pgTable('bears', {
   binomial: text('binomial').notNull().unique(),
   imageUrl: text('image_url'),
   range: text('range'),
+  eventSeq: integer('event_seq').notNull().default(0),
   fetchedAt: timestamp('fetched_at', {
     withTimezone: true,
   })
@@ -67,3 +77,22 @@ export const sessions = pgTable('sessions', {
     withTimezone: true,
   }).notNull(),
 });
+
+export const commentEvents = pgTable(
+  'comment_events',
+  {
+    bearId: text('bear_id')
+      .notNull()
+      .references(() => bears.id, {
+        onDelete: 'cascade',
+      }),
+    seq: integer('seq').notNull(),
+    type: text('type').notNull(),
+    payload: jsonb('payload').notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.bearId, table.seq],
+    }),
+  ]
+);

@@ -1,4 +1,5 @@
 import type { CommentData, NewCommentData } from '../schemas/comment.js';
+import type { CommentEventData } from '../schemas/comment-event.js';
 
 export interface CommentRepository {
   listByBear: (bearId: string) => Promise<CommentData[]>;
@@ -12,4 +13,9 @@ export interface CommentRepository {
   ) => Promise<CommentData>;
 
   delete: (commentId: string) => Promise<boolean>;
+
+  listEventsSince: (
+    bearId: string,
+    lastSeen: number
+  ) => Promise<CommentEventData[]>;
 }

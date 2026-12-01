@@ -18,6 +18,7 @@ import { authRoutes } from './routes/auth.js';
 import cookie from '@fastify/cookie';
 import { registerHttpCaching } from './plugins/http-cache.js';
 import { metricsRoutes } from './routes/metrics.js';
+import { commentStreamRoutes } from './routes/comment-stream.js';
 
 interface BuildAppOptions {
   repos?: Repositories;
@@ -71,6 +72,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void app.register(commentRoutes);
   void app.register(authRoutes);
   void app.register(metricsRoutes);
+  void app.register(commentStreamRoutes);
 
   app.setErrorHandler<FastifyError>(async (error, request, reply) => {
     if (error.validation !== undefined) {

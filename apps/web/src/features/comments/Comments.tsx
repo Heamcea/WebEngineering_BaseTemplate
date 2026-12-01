@@ -41,6 +41,84 @@ export function Comments({
   useEffect(() => {
     const controller = new AbortController();
 
+    let eventSource: EventSource | undefined;
+    let retryTimer: number | undefined;
+    let lastEventId = '0';
+
+    function connect(): void {
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      eventSource?.close();
+
+      const source = new EventSource(
+        apiUrl(
+          `/api/bears/${bearId}/comments/stream?lastEventId=${encodeURIComponent(lastEventId)}`
+        )
+      );
+
+      eventSource = source;
+
+      source.onopen = () => {
+        console.log('SSE connected');
+      };
+
+      source.addEventListener(
+        'comment.created',
+        (event: MessageEvent<string>) => {
+          const newComment = JSON.parse(event.data) as Comment;
+
+          lastEventId = event.lastEventId;
+
+          setComments((currentComments) => {
+            if (currentComments.some((item) => item.id === newComment.id)) {
+              return currentComments;
+            }
+
+            return [...currentComments, newComment];
+          });
+        }
+      );
+
+      source.addEventListener(
+        'comment.deleted',
+        (event: MessageEvent<string>) => {
+          const deletedComment = JSON.parse(event.data) as {
+            id: string;
+          };
+
+          lastEventId = event.lastEventId;
+
+          setComments((currentComments) =>
+            currentComments.filter((item) => item.id !== deletedComment.id)
+          );
+        }
+      );
+
+      source.onerror = () => {
+        if (controller.signal.aborted || source !== eventSource) {
+          return;
+        }
+
+        console.log('SSE connection interrupted', source.readyState);
+
+        // Falls der automatische Reconnect nicht mehr aktiv ist
+        if (source.readyState === EventSource.CLOSED) {
+          source.close();
+
+          if (retryTimer !== undefined) {
+            window.clearTimeout(retryTimer);
+          }
+
+          retryTimer = window.setTimeout(() => {
+            retryTimer = undefined;
+            connect();
+          }, 3000);
+        }
+      };
+    }
+
     async function loadComments(): Promise<void> {
       setLoading(true);
       setError(null);
@@ -56,7 +134,14 @@ export function Comments({
         }
 
         const data = (await response.json()) as Comment[];
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
         setComments(data);
+
+        connect();
       } catch (error: unknown) {
         if (!controller.signal.aborted) {
           setError(
@@ -74,6 +159,11 @@ export function Comments({
 
     return () => {
       controller.abort();
+      eventSource?.close();
+
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+      }
     };
   }, [bearId]);
 
@@ -107,11 +197,6 @@ export function Comments({
       if (!response.ok) {
         throw new Error(await getProblemDetail(response));
       }
-
-      const newComment = (await response.json()) as Comment;
-
-      setComments((currentComments) => [...currentComments, newComment]);
-
       setName('');
       setComment('');
     } catch (error: unknown) {
@@ -132,10 +217,6 @@ export function Comments({
       if (!response.ok) {
         throw new Error(await getProblemDetail(response));
       }
-
-      setComments((currentComments) =>
-        currentComments.filter((item) => item.id !== commentId)
-      );
     } catch (error: unknown) {
       setError(
         error instanceof Error ? error.message : 'Could not delete comment.'

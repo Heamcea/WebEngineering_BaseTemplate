@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { eq, and, asc, gt, sql } from 'drizzle-orm';
 
 import { db } from '../db/db.js';
-import { comments } from '../db/schema.js';
+import { comments, commentEvents, bears } from '../db/schema.js';
 
 import {
   Comment,
@@ -9,6 +9,12 @@ import {
   type NewCommentData,
 } from '../schemas/comment.js';
 
+import {
+  CommentEvent,
+  type CommentEventData,
+} from '../schemas/comment-event.js';
+
+import { publishCommentEvent } from '../events/comment-event-bus.js';
 import type { CommentRepository } from './comment-repository.js';
 
 export class DrizzleCommentRepository implements CommentRepository {
@@ -56,34 +62,145 @@ export class DrizzleCommentRepository implements CommentRepository {
     input: NewCommentData,
     authorId: string
   ): Promise<CommentData> {
-    const [row] = await db
-      .insert(comments)
-      .values({
-        bearId,
-        author: input.author,
-        authorId,
-        text: input.text,
-      })
-      .returning();
+    const event = await db.transaction(async (tx) => {
+      const [bear] = await tx
+        .update(bears)
+        .set({
+          eventSeq: sql`${bears.eventSeq} + 1`,
+        })
+        .where(eq(bears.id, bearId))
+        .returning({
+          seq: bears.eventSeq,
+        });
 
-    return Comment.parse({
-      id: row.id,
-      bearId: row.bearId,
-      author: row.author,
-      authorId: row.authorId,
-      text: row.text,
-      createdAt: row.createdAt.toISOString(),
+      const [row] = await tx
+        .insert(comments)
+        .values({
+          bearId,
+          author: input.author,
+          authorId,
+          text: input.text,
+        })
+        .returning();
+
+      const comment = Comment.parse({
+        id: row.id,
+        bearId: row.bearId,
+        author: row.author,
+        authorId: row.authorId,
+        text: row.text,
+        createdAt: row.createdAt.toISOString(),
+      });
+
+      await tx.insert(commentEvents).values({
+        bearId,
+        seq: bear.seq,
+        type: 'comment.created',
+        payload: comment,
+      });
+
+      return {
+        bearId,
+        seq: bear.seq,
+        type: 'comment.created' as const,
+        data: comment,
+      };
     });
+
+    publishCommentEvent(event);
+
+    return event.data;
   }
 
   async delete(commentId: string): Promise<boolean> {
-    const deleted = await db
-      .delete(comments)
-      .where(eq(comments.id, commentId))
-      .returning({
-        id: comments.id,
+    const event = await db.transaction(async (tx) => {
+      const [comment] = await tx
+        .select()
+        .from(comments)
+        .where(eq(comments.id, commentId))
+        .limit(1);
+
+      if (comment === undefined) {
+        return undefined;
+      }
+
+      // Sperrt den Bären für konkurrierende Schreibvorgänge
+      const [bear] = await tx
+        .select()
+        .from(bears)
+        .where(eq(bears.id, comment.bearId))
+        .for('update');
+
+      if (bear === undefined) {
+        return undefined;
+      }
+
+      const [deleted] = await tx
+        .delete(comments)
+        .where(eq(comments.id, commentId))
+        .returning();
+
+      if (deleted === undefined) {
+        return undefined;
+      }
+
+      const [updatedBear] = await tx
+        .update(bears)
+        .set({
+          eventSeq: sql`${bears.eventSeq} + 1`,
+        })
+        .where(eq(bears.id, comment.bearId))
+        .returning({
+          seq: bears.eventSeq,
+        });
+
+      const data = {
+        id: deleted.id,
+      };
+
+      await tx.insert(commentEvents).values({
+        bearId: comment.bearId,
+        seq: updatedBear.seq,
+        type: 'comment.deleted',
+        payload: data,
       });
 
-    return deleted.length > 0;
+      return {
+        bearId: comment.bearId,
+        seq: updatedBear.seq,
+        type: 'comment.deleted' as const,
+        data,
+      };
+    });
+
+    if (event === undefined) {
+      return false;
+    }
+
+    publishCommentEvent(event);
+
+    return true;
+  }
+
+  async listEventsSince(
+    bearId: string,
+    lastSeen: number
+  ): Promise<CommentEventData[]> {
+    const rows = await db
+      .select()
+      .from(commentEvents)
+      .where(
+        and(eq(commentEvents.bearId, bearId), gt(commentEvents.seq, lastSeen))
+      )
+      .orderBy(asc(commentEvents.seq));
+
+    return rows.map((row) =>
+      CommentEvent.parse({
+        bearId: row.bearId,
+        seq: row.seq,
+        type: row.type,
+        data: row.payload,
+      })
+    );
   }
 }

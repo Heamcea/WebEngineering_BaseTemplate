@@ -633,4 +633,17 @@ The p99 latency decreased by 63.6%.
 The Wikipedia coalescing test also verifies that 50 concurrent
 calls result in exactly one upstream load.
 
+### Task 3 – Live Comments with SSE
+
+- Implemented an SSE endpoint at
+  /api/bears/:id/comments/stream.
+- In-process event bus for comment.created and comment.deleted.
+- Persistent comment events stored in PostgreSQL.
+- Monotonically increasing event IDs per bear.
+- Comment changes and events are stored in the same transaction.
+- Heartbeat every 15 seconds.
+- Last-Event-ID support for replaying missed events.
+- React EventSource updates comments without reloading.
+- Reconnection after an API restart.
+
 <p>© 2026 Leon Freudenthaler (Hochschule Campus Wien). All rights reversed.</p>
